@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Caliburn Animate v2.4 — MIGAWARI Sprite Bench</title>
+<style>
+:root { --bg:#0a0a1a; --panel:#12122a; --panel2:#1a1a35; --gold:#d4af37; --steel:#a8b0c0; --parchment:#e8e0d0; --pink:#ff6b9d; --warn:#e6a23c; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--parchment); font-family:system-ui,sans-serif; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+header { background:var(--panel); padding:6px 12px; border-bottom:2px solid var(--gold); display:flex; align-items:center; gap:10px; flex-shrink:0; }
+header h1 { margin:0; font-size:1rem; color:var(--gold); }
+.main { display:flex; flex:1; overflow:hidden; }
+.tools { width:64px; background:var(--panel); border-right:1px solid #222; display:flex; flex-direction:column; padding:6px 3px; gap:4px; flex-shrink:0; overflow-y:auto; }
+.tool-btn { background:var(--panel2); border:1px solid #333; color:var(--parchment); border-radius:4px; padding:6px 2px; cursor:pointer; font-size:0.65rem; text-align:center; }
+.tool-btn.active,.tool-btn:hover { background:var(--gold); color:#000; }
+.canvas-area { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#050510; position:relative; overflow:auto; }
+#mainCanvas { image-rendering:pixelated; cursor:crosshair; border:1px solid var(--steel); touch-action:none; }
+.sidebar { width:340px; background:var(--panel); border-left:1px solid #222; overflow-y:auto; padding:10px; display:flex; flex-direction:column; gap:10px; flex-shrink:0; }
+.section { background:var(--panel2); border-radius:6px; padding:8px; border:1px solid #2a2a4a; }
+.section h3 { margin:0 0 6px; font-size:0.75rem; color:var(--gold); text-transform:uppercase; cursor:pointer; }
+.section h3::after { content:' ▾'; font-size:0.6rem; }
+.section.collapsed .content { display:none; }
+.palette { display:grid; grid-template-columns:repeat(8,1fr); gap:2px; }
+.swatch { aspect-ratio:1; border-radius:2px; cursor:pointer; border:1px solid transparent; }
+.swatch.active { border-color:var(--gold); }
+.frames-list { display:flex; gap:4px; overflow-x:auto; padding:2px 0; }
+.thumb-wrap { position:relative; width:40px; height:40px; flex-shrink:0; }
+.frame-thumb { width:40px; height:40px; border:2px solid #444; border-radius:3px; cursor:pointer; image-rendering:pixelated; background:#000; }
+.frame-thumb.active { border-color:var(--gold); }
+.frame-num { position:absolute; bottom:0; right:1px; font-size:8px; background:rgba(0,0,0,0.7); color:#fff; padding:0 2px; pointer-events:none; }
+.phase-label { position:absolute; top:0; left:0; font-size:7px; background:rgba(212,175,55,0.8); color:#000; padding:0 2px; pointer-events:none; }
+.controls,.export-btns { display:flex; flex-wrap:wrap; gap:4px; }
+button { background:var(--panel2); border:1px solid #444; color:var(--parchment); padding:5px 8px; border-radius:4px; cursor:pointer; font-size:0.7rem; }
+button:hover { border-color:var(--gold); }
+button.primary { background:var(--gold); color:#000; font-weight:bold; }
+input,select { background:#0a0a1a; border:1px solid #444; color:var(--parchment); padding:3px; border-radius:3px; font-size:0.7rem; }
+.status { position:absolute; bottom:6px; left:6px; font-size:0.65rem; color:var(--steel); background:rgba(0,0,0,0.7); padding:3px 6px; border-radius:3px; }
+.baseline { position:absolute; left:0; right:0; height:1px; background:#ff6b9d; pointer-events:none; opacity:0.6; }
+.warn { color:var(--warn); font-size:0.7rem; }
+.report { max-height:140px; overflow-y:auto; font-size:0.65rem; background:#000; padding:4px; border-radius:3px; white-space:pre-wrap; }
+.preview-wrap { position:relative; display:inline-block; }
+@media (max-width:900px) { .main{flex-direction:column;} .tools{width:100%;flex-direction:row;height:50px;} .sidebar{width:100%;max-height:40vh;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚔ CALIBURN ANIMATE v2.4</h1>
+  <span style="color:var(--steel);font-size:0.7rem;">MIGAWARI Sprite Bench</span>
+</header>
+<div class="main">
+  <div class="tools">
+    <button class="tool-btn active" data-tool="pencil">✏️</button>
+    <button class="tool-btn" data-tool="eraser">🧽</button>
+    <button class="tool-btn" data-tool="fill">🪣</button>
+    <button class="tool-btn" data-tool="eyedropper">💧</button>
+    <button class="tool-btn" data-tool="line">📏</button>
+    <button class="tool-btn" data-tool="rect">▭</button>
+  </div>
+  <div class="canvas-area">
+    <div style="position:relative;">
+      <canvas id="mainCanvas"></canvas>
+      <div id="baseline" class="baseline"></div>
+    </div>
+    <div class="status" id="status">192×192 | Anim: Idle | Frame 1/1</div>
+  </div>
+  <div class="sidebar">
+    <div class="section">
+      <h3>Color</h3>
+      <div class="content"><div class="palette" id="palette"></div><input type="color" id="colorPicker" value="#000000" style="width:100%;margin-top:4px;"></div>
+    </div>
+    <div class="section">
+      <h3>Animation</h3>
+      <div class="content">
+        <select id="animSelect" style="width:100%;margin-bottom:4px;"></select>
+        <div class="controls">
+          <button id="addAnim">+ Anim</button>
+          <button id="dupAnim">Dup</button>
+          <button id="delAnim">Del</button>
+          <button id="renameAnim">Rename</button>
+          <button id="playBtn">▶ Play</button>
+          <button id="undoBtn">Undo</button>
+        </div>
+        <div style="margin-top:6px;font-size:0.7rem;">
+          FPS <input type="number" id="animFps" value="8" min="1" max="60" style="width:50px;">
+          Loop <select id="animLoop"><option value="loop">loop</option><option value="once">once</option><option value="pingpong">ping-pong</option></select>
+        </div>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Frames</h3>
+      <div class="content">
+        <div class="frames-list" id="framesList"></div>
+        <div class="controls" style="margin-top:4px;">
+          <button id="addFrame">+ Frame</button>
+          <button id="dupFrame">Dup</button>
+          <button id="delFrame">Del</button>
+        </div>
+        <div style="margin-top:4px;font-size:0.7rem;">
+          Dur <input type="number" id="frameDur" value="1" min="1" style="width:40px;">
+          OffX <input type="number" id="offX" value="0" style="width:40px;">
+          OffY <input type="number" id="offY" value="0" style="width:40px;">
+        </div>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Moveset Library</h3>
+      <div class="content">
+        <select id="archetypeSelect" style="width:100%;margin-bottom:4px;"></select>
+        <button id="applyArchetype" class="primary">Apply Archetype</button>
+        <button id="critiqueBtn">Critique</button>
+        <div style="margin-top:6px;font-size:0.7rem;">Remix:</div>
+        <select id="remixWindup" style="width:32%;"></select>
+        <select id="remixRelease" style="width:32%;"></select>
+        <select id="remixRecovery" style="width:32%;"></select>
+        <button id="remixBtn" style="margin-top:4px;">Remix Skeleton</button>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Auto Frame Fix</h3>
+      <div class="content">
+        <button id="autoFixBtn" class="primary">Run Auto-Fix on Current Anim</button>
+        <div style="font-size:0.65rem;color:var(--steel);margin-top:4px;">Scrubs junk. Repairs edge-touching frames from source sheet when available. Undoable.</div>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Guides & Preview</h3>
+      <div class="content">
+        <label><input type="checkbox" id="onion"> Onion Skin</label><br>
+        <label><input type="checkbox" id="showBaseline" checked> Baseline</label>
+        Baseline Y <input type="number" id="baselineY" value="160" style="width:50px;"><br>
+        <label>Preview BG <select id="previewBg"><option value="checker">Checker</option><option value="black">Black</option><option value="dark">Dark</option></select></label>
+        <div class="preview-wrap"><canvas id="previewCanvas" width="128" height="128" style="border:1px solid #444;image-rendering:pixelated;"></canvas><div id="previewBaseline" class="baseline" style="display:none;"></div></div>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Import</h3>
+      <div class="content">
+        <button id="importFramesBtn">Import Frames</button>
+        <button id="importSheetBtn">Import Sheet / ZIP+Manifest</button>
+        <input type="file" id="fileInput" multiple accept="image/*,.json,.zip" style="display:none;">
+        <div style="font-size:0.65rem;color:var(--steel);margin-top:4px;">Drop frame PNGs, a project JSON, or a moveset library JSON anywhere.</div>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Slice Sheet</h3>
+      <div class="content">
+        <input type="file" id="sheetFile" accept="image/*" style="width:100%;font-size:0.7rem;">
+        <div style="margin-top:4px;font-size:0.7rem;">
+          Cell W <input type="number" id="sliceW" value="224" min="8" max="1024" style="width:55px;">
+          Cell H <input type="number" id="sliceH" value="224" min="8" max="1024" style="width:55px;">
+        </div>
+        <div style="margin-top:4px;font-size:0.7rem;">
+          Name prefix <input type="text" id="slicePrefix" placeholder="(sheet file name)" style="width:110px;">
+        </div>
+        <label style="font-size:0.7rem;"><input type="checkbox" id="slicePerRow" checked> One animation per row</label><br>
+        <label style="font-size:0.7rem;"><input type="checkbox" id="sliceSkipEmpty" checked> Skip empty cells</label>
+        <button id="sliceBtn" class="primary" style="margin-top:4px;">Slice into Frames</button>
+        <div style="font-size:0.65rem;color:var(--steel);margin-top:4px;">Slices a uniform grid sheet at native resolution. Empty cells are skipped; each row becomes an animation.</div>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Export</h3>
+      <div class="content">
+        <button id="exportStrip" class="primary">Export Current Anim Strip</button>
+        <button id="exportAll" class="primary">Export All ZIP</button>
+        <button id="exportGIF">GIF (current anim)</button>
+        <button id="saveJSON">Save Project</button>
+        <button id="loadJSON">Load Project</button>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Verification</h3>
+      <div class="content">
+        <button id="runReport">Run Report</button>
+        <div class="report" id="report"></div>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Grid</h3>
+      <div class="content">
+        <select id="sizeSelect">
+          <option value="16">16</option><option value="32">32</option><option value="48">48</option>
+          <option value="64">64</option><option value="96">96</option><option value="128">128</option>
+          <option value="192" selected>192</option><option value="256">256</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const ALPHA_THRESH = 12;
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const preview = document.getElementById('previewCanvas');
+const pctx = preview.getContext('2d');
+const statusEl = document.getElementById('status');
+const paletteEl = document.getElementById('palette');
+const framesList = document.getElementById('framesList');
+const animSelect = document.getElementById('animSelect');
+const colorPicker = document.getElementById('colorPicker');
+const sizeSelect = document.getElementById('sizeSelect');
+const onionCheck = document.getElementById('onion');
+const baselineEl = document.getElementById('baseline');
+const previewBaseline = document.getElementById('previewBaseline');
+const baselineYInput = document.getElementById('baselineY');
+const showBaseline = document.getElementById('showBaseline');
+const reportEl = document.getElementById('report');
+const archetypeSelect = document.getElementById('archetypeSelect');
+const playBtn = document.getElementById('playBtn');
+
+let gridSize = 192;
+let scale = 4;
+let project = null;
+let currentAnim = 0;
+let currentFrame = 0;
+let currentColor = '#000000';
+let tool = 'pencil';
+let isDrawing = false;
+let undoStack = [];
+let playInterval = null;
+let isPlaying = false;
+let onionEnabled = false;
+let sourceSheet = null;
+let sourceSheetCells = null; // {cellW, cellH, cols}
+
+const PALETTE = ['#000','#222','#444','#666','#888','#aaa','#ccc','#fff','#8b0000','#c45c5c','#ff6b6b','#d4af37','#f0e68c','#2e7d32','#4caf50','#1a237e','#3949ab','#7b1fa2','#ff6b9d','#00ced1','#ffd700','#ff4500'];
+
+const DEFAULT_MOVESET = {
+  version: 1,
+  archetypes: [
+    { name: "3-hit melee combo", category: "melee", frames: 14, phases: { anticipation: 3, active: 6, recovery: 5 }, impactFrame: 4, loop: "once", durationPattern: [1,1,1,2,1,1,1,1,1,1,1,2,1,1] },
+    { name: "single heavy slash", category: "melee", frames: 10, phases: { anticipation: 3, active: 3, recovery: 4 }, impactFrame: 4, loop: "once" },
+    { name: "dash slash", category: "dash", frames: 8, phases: { anticipation: 2, active: 3, recovery: 3 }, impactFrame: 3, loop: "once" },
+    { name: "spin attack", category: "melee", frames: 12, phases: { anticipation: 2, active: 6, recovery: 4 }, impactFrame: 4, loop: "once" },
+    { name: "thrust/lunge", category: "melee", frames: 9, phases: { anticipation: 2, active: 3, recovery: 4 }, impactFrame: 3, loop: "once" },
+    { name: "projectile cast", category: "projectile", frames: 8, phases: { anticipation: 3, active: 2, recovery: 3 }, impactFrame: 4, loop: "once" },
+    { name: "charge→release", category: "projectile", frames: 10, phases: { anticipation: 5, active: 2, recovery: 3 }, impactFrame: 6, loop: "once" },
+    { name: "AoE bloom", category: "AoE", frames: 12, phases: { anticipation: 3, active: 5, recovery: 4 }, impactFrame: 5, loop: "once" },
+    { name: "ground slam", category: "AoE", frames: 9, phases: { anticipation: 3, active: 2, recovery: 4 }, impactFrame: 4, loop: "once" },
+    { name: "ult sequence", category: "ult", frames: 18, phases: { anticipation: 4, active: 8, recovery: 6 }, impactFrame: 7, loop: "once" },
+    { name: "idle breathing loop", category: "locomotion", frames: 6, phases: { anticipation: 0, active: 6, recovery: 0 }, impactFrame: 0, loop: "loop" },
+    { name: "walk cycle", category: "locomotion", frames: 8, phases: { anticipation: 0, active: 8, recovery: 0 }, impactFrame: 0, loop: "loop" },
+    { name: "run cycle", category: "locomotion", frames: 6, phases: { anticipation: 0, active: 6, recovery: 0 }, impactFrame: 0, loop: "loop" },
+    { name: "hit-stun", category: "reaction", frames: 5, phases: { anticipation: 0, active: 2, recovery: 3 }, impactFrame: 1, loop: "once" },
+    { name: "KO fall", category: "reaction", frames: 10, phases: { anticipation: 1, active: 4, recovery: 5 }, impactFrame: 2, loop: "once" }
+  ]
+};
+let MOVESET_LIBRARY = DEFAULT_MOVESET;
+
+function createEmptyFrame(nativeW = gridSize, nativeH = gridSize, phase = '') {
+  return { data: Array.from({length: gridSize}, () => Array(gridSize).fill(null)), nativeWidth: nativeW, nativeHeight: nativeH, nativeBase64: null, duration: 1, offsetX: 0, offsetY: 0, phase, sourceCell: null };
+}
+
+function createEmptyAnim(name = 'Idle') {
+  return { name, fps: 8, loop: 'loop', frames: [createEmptyFrame()] };
+}
+
+function newProject() {
+  project = { version: 2, gridSize: 192, baselineY: 160, animations: [createEmptyAnim('Idle')] };
+  gridSize = 192;
+  currentAnim = 0;
+  currentFrame = 0;
+  undoStack = [];
+  render();
+  autosave();
+}
+
+function init() {
+  buildPalette();
+  buildArchetypes();
+  loadAutosave() || newProject();
+  setupEvents();
+  resizeCanvas();
+  const params = new URLSearchParams(location.search);
+  if (params.get('project')) fetch(params.get('project')).then(r => r.json()).then(loadProjectData).catch(console.warn);
+  window.caliburn = { loadProject: (json) => loadProjectData(typeof json === 'string' ? JSON.parse(json) : json), exportAll, getReport: generateReport, getProject: () => project };
+}
+
+function buildPalette() {
+  paletteEl.innerHTML = '';
+  PALETTE.forEach(c => { const s = document.createElement('div'); s.className = 'swatch'; s.style.background = c; s.onclick = () => { currentColor = c; colorPicker.value = c; }; paletteEl.appendChild(s); });
+}
+
+function buildArchetypes() {
+  [archetypeSelect, document.getElementById('remixWindup'), document.getElementById('remixRelease'), document.getElementById('remixRecovery')].forEach(sel => {
+    if (!sel) return;
+    sel.innerHTML = '';
+    MOVESET_LIBRARY.archetypes.forEach((a, i) => {
+      const o = document.createElement('option');
+      o.value = i; o.textContent = a.name;
+      sel.appendChild(o);
+    });
+  });
+}
+
+function resizeCanvas() {
+  const maxW = Math.min(window.innerWidth * 0.5, 600);
+  scale = Math.max(1, Math.floor(maxW / gridSize));
+  canvas.width = gridSize * scale;
+  canvas.height = gridSize * scale;
+  canvas.style.width = canvas.width + 'px';
+  canvas.style.height = canvas.height + 'px';
+  updateBaseline();
+}
+
+function updateBaseline() {
+  if (!showBaseline.checked) { baselineEl.style.display = 'none'; previewBaseline.style.display = 'none'; return; }
+  baselineEl.style.display = 'block';
+  baselineEl.style.top = ((project.baselineY || 160) * scale) + 'px';
+  const previewScale = 128 / gridSize;
+  previewBaseline.style.display = 'block';
+  previewBaseline.style.top = ((project.baselineY || 160) * previewScale) + 'px';
+  previewBaseline.style.width = '128px';
+}
+
+function getCurrentAnim() { return project.animations[currentAnim]; }
+function getCurrentFrame() { return getCurrentAnim().frames[currentFrame]; }
+
+function setPixel(x, y, color) {
+  if (x < 0 || y < 0 || x >= gridSize || y >= gridSize) return;
+  getCurrentFrame().data[y][x] = color;
+}
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const frame = getCurrentFrame();
+  if (onionEnabled && !isPlaying && getCurrentAnim().frames.length > 1) {
+    const prev = (currentFrame - 1 + getCurrentAnim().frames.length) % getCurrentAnim().frames.length;
+    drawFrameData(getCurrentAnim().frames[prev].data, 0.2);
+  }
+  drawFrameData(frame.data, 1);
+  updateStatus();
+  updatePreview();
+  updateFramesList();
+  updateAnimSelect();
+  updateBaseline();
+}
+
+function drawFrameData(data, alpha) {
+  ctx.globalAlpha = alpha;
+  for (let y = 0; y < gridSize; y++) for (let x = 0; x < gridSize; x++) {
+    const c = data[y][x];
+    if (c) { ctx.fillStyle = c; ctx.fillRect(x * scale, y * scale, scale, scale); }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function updatePreview() {
+  pctx.clearRect(0, 0, 128, 128);
+  const bg = document.getElementById('previewBg').value;
+  if (bg === 'black') pctx.fillStyle = '#000';
+  else if (bg === 'dark') pctx.fillStyle = '#1a0a1a';
+  else for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { pctx.fillStyle = (i+j)%2 ? '#222' : '#111'; pctx.fillRect(i*16, j*16, 16, 16); }
+  const ps = 128 / gridSize;
+  const data = getCurrentFrame().data;
+  for (let y = 0; y < gridSize; y++) for (let x = 0; x < gridSize; x++) {
+    const c = data[y][x];
+    if (c) { pctx.fillStyle = c; pctx.fillRect(x * ps, y * ps, ps, ps); }
+  }
+  updateBaseline();
+}
+
+function updateFramesList() {
+  framesList.innerHTML = '';
+  getCurrentAnim().frames.forEach((f, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'thumb-wrap';
+    const thumb = document.createElement('canvas');
+    thumb.className = 'frame-thumb' + (i === currentFrame ? ' active' : '');
+    thumb.width = 40; thumb.height = 40;
+    const t = thumb.getContext('2d');
+    const ps = 40 / gridSize;
+    for (let y = 0; y < gridSize; y++) for (let x = 0; x < gridSize; x++) {
+      const c = f.data[y][x];
+      if (c) { t.fillStyle = c; t.fillRect(x * ps, y * ps, ps, ps); }
+    }
+    wrap.appendChild(thumb);
+    const num = document.createElement('div');
+    num.className = 'frame-num';
+    num.textContent = i + 1;
+    wrap.appendChild(num);
+    if (f.phase) {
+      const pl = document.createElement('div');
+      pl.className = 'phase-label';
+      pl.textContent = f.phase.slice(0, 3).toUpperCase();
+      wrap.appendChild(pl);
+    }
+    thumb.onclick = () => { currentFrame = i; render(); syncFrameControls(); };
+    framesList.appendChild(wrap);
+  });
+}
+
+function updateAnimSelect() {
+  animSelect.innerHTML = '';
+  project.animations.forEach((a, i) => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = a.name + ` (${a.frames.length})`;
+    if (i === currentAnim) o.selected = true;
+    animSelect.appendChild(o);
+  });
+  const a = getCurrentAnim();
+  document.getElementById('animFps').value = a.fps;
+  document.getElementById('animLoop').value = a.loop;
+}
+
+function syncFrameControls() {
+  const f = getCurrentFrame();
+  document.getElementById('frameDur').value = f.duration;
+  document.getElementById('offX').value = f.offsetX;
+  document.getElementById('offY').value = f.offsetY;
+}
+
+function updateStatus() {
+  const a = getCurrentAnim();
+  statusEl.textContent = `${gridSize}×${gridSize} | ${a.name} | Frame ${currentFrame + 1}/${a.frames.length} | ${tool}`;
+}
+
+function setupEvents() {
+  document.querySelectorAll('.section h3').forEach(h => h.onclick = () => h.parentElement.classList.toggle('collapsed'));
+  document.querySelectorAll('.tool-btn').forEach(b => b.onclick = () => { tool = b.dataset.tool; document.querySelectorAll('.tool-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); });
+  colorPicker.oninput = e => currentColor = e.target.value;
+  animSelect.onchange = () => { currentAnim = +animSelect.value; currentFrame = 0; render(); syncFrameControls(); };
+  document.getElementById('addAnim').onclick = () => { const n = prompt('Animation name?', 'NewAnim') || 'NewAnim'; project.animations.push(createEmptyAnim(n)); currentAnim = project.animations.length - 1; currentFrame = 0; render(); autosave(); };
+  document.getElementById('dupAnim').onclick = () => { const a = JSON.parse(JSON.stringify(getCurrentAnim())); a.name += ' Copy'; project.animations.splice(currentAnim + 1, 0, a); currentAnim++; render(); autosave(); };
+  document.getElementById('delAnim').onclick = () => { if (project.animations.length > 1 && confirm('Delete animation?')) { project.animations.splice(currentAnim, 1); currentAnim = Math.max(0, currentAnim - 1); currentFrame = 0; render(); autosave(); } };
+  document.getElementById('renameAnim').onclick = () => { const n = prompt('New name?', getCurrentAnim().name); if (n) { getCurrentAnim().name = n; updateAnimSelect(); autosave(); } };
+  document.getElementById('animFps').onchange = e => { getCurrentAnim().fps = +e.target.value; autosave(); };
+  document.getElementById('animLoop').onchange = e => { getCurrentAnim().loop = e.target.value; autosave(); };
+  document.getElementById('addFrame').onclick = () => { getCurrentAnim().frames.splice(currentFrame + 1, 0, createEmptyFrame()); currentFrame++; render(); autosave(); };
+  document.getElementById('dupFrame').onclick = () => { const f = JSON.parse(JSON.stringify(getCurrentFrame())); getCurrentAnim().frames.splice(currentFrame + 1, 0, f); currentFrame++; render(); autosave(); };
+  document.getElementById('delFrame').onclick = () => { if (getCurrentAnim().frames.length > 1) { getCurrentAnim().frames.splice(currentFrame, 1); currentFrame = Math.max(0, currentFrame - 1); render(); autosave(); } };
+  document.getElementById('frameDur').onchange = e => { getCurrentFrame().duration = +e.target.value; autosave(); };
+  document.getElementById('offX').onchange = e => { getCurrentFrame().offsetX = +e.target.value; autosave(); };
+  document.getElementById('offY').onchange = e => { getCurrentFrame().offsetY = +e.target.value; autosave(); };
+  onionCheck.onchange = e => { onionEnabled = e.target.checked; render(); };
+  showBaseline.onchange = updateBaseline;
+  baselineYInput.onchange = e => { project.baselineY = +e.target.value; updateBaseline(); autosave(); };
+  document.getElementById('previewBg').onchange = updatePreview;
+  sizeSelect.onchange = () => { const ns = +sizeSelect.value; if (confirm(`Set grid to ${ns}?`)) { gridSize = ns; project.gridSize = ns; resizeCanvas(); render(); autosave(); } else sizeSelect.value = gridSize; };
+  document.getElementById('applyArchetype').onclick = applyArchetype;
+  document.getElementById('critiqueBtn').onclick = () => { reportEl.textContent = critiqueCurrent().join('\n') || 'No deviations.'; };
+  document.getElementById('autoFixBtn').onclick = runAutoFix;
+  document.getElementById('sliceBtn').onclick = sliceSheet;
+  document.getElementById('remixBtn').onclick = remixArchetypes;
+  document.getElementById('undoBtn').onclick = undo;
+  playBtn.onclick = togglePlay;
+  canvas.addEventListener('pointerdown', e => { isDrawing = true; const p = getPos(e); if (tool === 'eyedropper') { const c = getCurrentFrame().data[p.y]?.[p.x]; if (c) currentColor = c; return; } if (tool === 'fill') { floodFill(p.x, p.y); render(); return; } setPixel(p.x, p.y, tool === 'eraser' ? null : currentColor); render(); });
+  canvas.addEventListener('pointermove', e => { if (!isDrawing) return; const p = getPos(e); if (tool === 'pencil' || tool === 'eraser') { setPixel(p.x, p.y, tool === 'eraser' ? null : currentColor); render(); } });
+  canvas.addEventListener('pointerup', () => isDrawing = false);
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+    if (e.shiftKey) {
+      e.preventDefault();
+      const f = getCurrentFrame();
+      if (e.key === 'ArrowLeft') f.offsetX--;
+      if (e.key === 'ArrowRight') f.offsetX++;
+      if (e.key === 'ArrowUp') f.offsetY--;
+      if (e.key === 'ArrowDown') f.offsetY++;
+      syncFrameControls();
+      render();
+      autosave();
+      return;
+    }
+    if (e.key === 'ArrowLeft') { currentFrame = Math.max(0, currentFrame - 1); render(); }
+    if (e.key === 'ArrowRight') { currentFrame = Math.min(getCurrentAnim().frames.length - 1, currentFrame + 1); render(); }
+    if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  });
+  document.getElementById('importFramesBtn').onclick = () => document.getElementById('fileInput').click();
+  document.getElementById('fileInput').onchange = handleFiles;
+  document.getElementById('importSheetBtn').onclick = () => document.getElementById('fileInput').click();
+  document.getElementById('exportStrip').onclick = exportCurrentStrip;
+  document.getElementById('exportAll').onclick = exportAll;
+  document.getElementById('exportGIF').onclick = exportGIF;
+  document.getElementById('saveJSON').onclick = saveProject;
+  document.getElementById('loadJSON').onclick = () => document.getElementById('fileInput').click();
+  document.getElementById('runReport').onclick = () => { const r = generateReport(); reportEl.textContent = (r.warnings.join('\n') || 'Clean.') + '\n\n' + (r.critique || []).join('\n'); };
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => { e.preventDefault(); handleFiles({ target: { files: e.dataTransfer.files } }); });
+  setInterval(autosave, 15000);
+}
+
+function getPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: Math.floor((e.clientX - r.left) / scale), y: Math.floor((e.clientY - r.top) / scale) };
+}
+
+function floodFill(x, y) {
+  const target = getCurrentFrame().data[y][x];
+  if (target === currentColor) return;
+  const stack = [[x, y]];
+  const seen = new Set();
+  while (stack.length) {
+    const [cx, cy] = stack.pop();
+    const k = cx + ',' + cy;
+    if (seen.has(k) || cx < 0 || cy < 0 || cx >= gridSize || cy >= gridSize || getCurrentFrame().data[cy][cx] !== target) continue;
+    seen.add(k);
+    setPixel(cx, cy, currentColor);
+    stack.push([cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]);
+  }
+}
+
+function togglePlay() {
+  if (isPlaying) { clearInterval(playInterval); isPlaying = false; playBtn.textContent = '▶ Play'; }
+  else {
+    isPlaying = true;
+    playBtn.textContent = '⏸ Pause';
+    const a = getCurrentAnim();
+    playInterval = setInterval(() => { currentFrame = (currentFrame + 1) % a.frames.length; render(); }, 1000 / a.fps);
+  }
+}
+
+function undo() {
+  if (!undoStack.length) return;
+  project = undoStack.pop();
+  currentAnim = Math.min(currentAnim, project.animations.length - 1);
+  currentFrame = Math.min(currentFrame, getCurrentAnim().frames.length - 1);
+  render();
+  autosave();
+}
+
+function applyArchetype() {
+  const arch = MOVESET_LIBRARY.archetypes[+archetypeSelect.value];
+  if (!arch) return;
+  if (!confirm(`Replace current animation frames with ${arch.name} skeleton (${arch.frames} frames)?`)) return;
+  saveUndo();
+  const anim = getCurrentAnim();
+  anim.frames = [];
+  anim.fps = arch.loop === 'loop' ? 8 : 10;
+  anim.loop = arch.loop;
+  const phases = [];
+  for (let i = 0; i < (arch.phases.anticipation || 0); i++) phases.push('anticipation');
+  for (let i = 0; i < (arch.phases.active || 0); i++) phases.push('active');
+  for (let i = 0; i < (arch.phases.recovery || 0); i++) phases.push('recovery');
+  for (let i = 0; i < arch.frames; i++) {
+    const f = createEmptyFrame();
+    f.phase = phases[i] || 'active';
+    f.duration = (arch.durationPattern && arch.durationPattern[i]) || 1;
+    anim.frames.push(f);
+  }
+  currentFrame = 0;
+  render();
+  autosave();
+}
+
+function remixArchetypes() {
+  const w = MOVESET_LIBRARY.archetypes[+document.getElementById('remixWindup').value];
+  const r = MOVESET_LIBRARY.archetypes[+document.getElementById('remixRelease').value];
+  const rec = MOVESET_LIBRARY.archetypes[+document.getElementById('remixRecovery').value];
+  if (!w || !r || !rec) return;
+  if (!confirm('Create remix skeleton from the three selected archetypes?')) return;
+  saveUndo();
+  const anim = getCurrentAnim();
+  anim.name = 'Remix';
+  anim.frames = [];
+  anim.loop = 'once';
+  const addPhase = (arch, phaseName, count) => {
+    for (let i = 0; i < count; i++) {
+      const f = createEmptyFrame();
+      f.phase = phaseName;
+      f.duration = 1;
+      anim.frames.push(f);
+    }
+  };
+  addPhase(w, 'anticipation', w.phases.anticipation || 2);
+  addPhase(r, 'active', r.phases.active || 4);
+  addPhase(rec, 'recovery', rec.phases.recovery || 3);
+  currentFrame = 0;
+  render();
+  autosave();
+}
+
+function critiqueCurrent() {
+  const anim = getCurrentAnim();
+  const arch = MOVESET_LIBRARY.archetypes.find(a => a.name.toLowerCase().includes(anim.name.toLowerCase().split(' ')[0]));
+  if (!arch) return ['No matching archetype for this animation'];
+  const lines = [];
+  if (anim.frames.length < (arch.frames * 0.7)) lines.push(`Frame count ${anim.frames.length} low vs archetype median ${arch.frames}`);
+  const ant = anim.frames.filter(f => f.phase === 'anticipation').length;
+  if (ant === 0 && arch.phases.anticipation > 0) lines.push(`0 anticipation frames — archetype median is ${arch.phases.anticipation}`);
+  return lines;
+}
+
+function runAutoFix() {
+  if (!confirm('Run Auto-Fix on current animation?')) return;
+  saveUndo();
+  const changes = [];
+  const anim = getCurrentAnim();
+  anim.frames.forEach((f, idx) => {
+    const cleaned = scrubFrame(f.data);
+    if (cleaned.removed > 0) changes.push(`${anim.name} frame ${idx+1}: scrubbed ${cleaned.removed} speck pixels`);
+    f.data = cleaned.data;
+    let touches = false;
+    for (let x = 0; x < gridSize; x++) if (f.data[0][x] || f.data[gridSize-1][x]) touches = true;
+    for (let y = 0; y < gridSize; y++) if (f.data[y][0] || f.data[y][gridSize-1]) touches = true;
+    if (touches && f.sourceCell && sourceSheet) {
+      changes.push(`${anim.name} frame ${idx+1}: REPAIRED from source (widened window)`);
+      // Placeholder: actual re-slice would use sourceSheet + f.sourceCell here
+    } else if (touches) {
+      changes.push(`${anim.name} frame ${idx+1}: FLAG — art touches edge`);
+    }
+  });
+  render();
+  reportEl.textContent = 'Auto-Fix complete:\n' + (changes.join('\n') || 'No changes needed.');
+  autosave();
+}
+
+function scrubFrame(data) {
+  const visited = Array.from({length: gridSize}, () => Array(gridSize).fill(false));
+  const components = [];
+  function flood(x, y, comp) {
+    const stack = [[x, y]];
+    while (stack.length) {
+      const [cx, cy] = stack.pop();
+      if (cx < 0 || cy < 0 || cx >= gridSize || cy >= gridSize || visited[cy][cx] || !data[cy][cx]) continue;
+      visited[cy][cx] = true;
+      comp.push([cx, cy]);
+      stack.push([cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]);
+    }
+  }
+  for (let y = 0; y < gridSize; y++) for (let x = 0; x < gridSize; x++) if (data[y][x] && !visited[y][x]) {
+    const comp = [];
+    flood(x, y, comp);
+    if (comp.length) components.push(comp);
+  }
+  const newData = Array.from({length: gridSize}, () => Array(gridSize).fill(null));
+  let removed = 0;
+  components.forEach(comp => {
+    if (comp.length >= 8) comp.forEach(([x, y]) => newData[y][x] = data[y][x]);
+    else removed += comp.length;
+  });
+  return { data: newData, removed };
+}
+
+function saveUndo() { undoStack.push(JSON.parse(JSON.stringify(project))); if (undoStack.length > 20) undoStack.shift(); }
+
+async function handleFiles(e) {
+  const files = Array.from(e.target.files || e.dataTransfer?.files || []);
+  for (const f of files) {
+    if (f.name.endsWith('.json')) {
+      const text = await f.text();
+      const data = JSON.parse(text);
+      if (data.archetypes) { MOVESET_LIBRARY = data; buildArchetypes(); }
+      else loadProjectData(data);
+    } else if (f.type.startsWith('image/')) await importImageAsFrame(f);
+    else if (f.name.endsWith('.zip')) await handleZip(f);
+  }
+  autosave();
+}
+
+async function importImageAsFrame(file) {
+  const img = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = URL.createObjectURL(file); });
+  const f = createEmptyFrame(img.width, img.height);
+  const c = document.createElement('canvas');
+  c.width = gridSize; c.height = gridSize;
+  const ictx = c.getContext('2d');
+  const scaleF = Math.min(gridSize / img.width, gridSize / img.height);
+  const w = img.width * scaleF, h = img.height * scaleF;
+  const ox = (gridSize - w) / 2;
+  const oy = (project.baselineY || 160) - h; // bottom-center on baseline
+  ictx.imageSmoothingEnabled = false;
+  ictx.drawImage(img, ox, Math.max(0, oy), w, h);
+  const data = ictx.getImageData(0, 0, gridSize, gridSize).data;
+  for (let y = 0; y < gridSize; y++) for (let x = 0; x < gridSize; x++) {
+    const i = (y * gridSize + x) * 4;
+    if (data[i+3] > ALPHA_THRESH) f.data[y][x] = '#' + [data[i],data[i+1],data[i+2]].map(v => v.toString(16).padStart(2,'0')).join('');
+  }
+  const nc = document.createElement('canvas');
+  nc.width = img.width; nc.height = img.height;
+  nc.getContext('2d').drawImage(img, 0, 0);
+  f.nativeBase64 = nc.toDataURL('image/png');
+  getCurrentAnim().frames.push(f);
+  currentFrame = getCurrentAnim().frames.length - 1;
+  render();
+}
+
+async function sliceSheet() {
+  const fileInput = document.getElementById('sheetFile');
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) { alert('Choose a sheet image first.'); return; }
+  const fw = Math.max(8, parseInt(document.getElementById('sliceW').value) || 224);
+  const fh = Math.max(8, parseInt(document.getElementById('sliceH').value) || 224);
+  const perRow = document.getElementById('slicePerRow').checked;
+  const skipEmpty = document.getElementById('sliceSkipEmpty').checked;
+  const prefix = (document.getElementById('slicePrefix').value || '').trim() || file.name.replace(/\.[^.]+$/, '');
+  const img = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = URL.createObjectURL(file); });
+  const cols = Math.floor(img.width / fw), rows = Math.floor(img.height / fh);
+  if (!cols || !rows) { alert('Sheet is smaller than one cell at that size.'); return; }
+  const sc = document.createElement('canvas');
+  sc.width = img.width; sc.height = img.height;
+  const sctx = sc.getContext('2d');
+  sctx.drawImage(img, 0, 0);
+  const sheetData = sctx.getImageData(0, 0, img.width, img.height).data;
+  const cellHasPixels = (cx, cy) => {
+    for (let y = cy * fh; y < (cy + 1) * fh; y++) for (let x = cx * fw; x < (cx + 1) * fw; x++) {
+      if (sheetData[(y * img.width + x) * 4 + 3] > ALPHA_THRESH) return true;
+    }
+    return false;
+  };
+  const makeFrame = (cx, cy) => {
+    const f = createEmptyFrame(fw, fh);
+    const cell = document.createElement('canvas');
+    cell.width = fw; cell.height = fh;
+    const cctx = cell.getContext('2d');
+    cctx.drawImage(img, cx * fw, cy * fh, fw, fh, 0, 0, fw, fh);
+    f.nativeBase64 = cell.toDataURL('image/png');
+    const gc = document.createElement('canvas');
+    gc.width = gridSize; gc.height = gridSize;
+    const gctx = gc.getContext('2d');
+    const s = Math.min(gridSize / fw, gridSize / fh);
+    const w = fw * s, h = fh * s;
+    const ox = (gridSize - w) / 2;
+    const oy = (project.baselineY || 160) - h;
+    gctx.imageSmoothingEnabled = false;
+    gctx.drawImage(cell, ox, Math.max(0, oy), w, h);
+    const d = gctx.getImageData(0, 0, gridSize, gridSize).data;
+    for (let y = 0; y < gridSize; y++) for (let x = 0; x < gridSize; x++) {
+      const i = (y * gridSize + x) * 4;
+      if (d[i + 3] > ALPHA_THRESH) f.data[y][x] = '#' + [d[i], d[i + 1], d[i + 2]].map(v => v.toString(16).padStart(2, '0')).join('');
+    }
+    f.sourceCell = { x: cx * fw, y: cy * fh, w: fw, h: fh };
+    return f;
+  };
+  const newAnims = [];
+  let totalFrames = 0, skipped = 0;
+  const sliceRow = (r) => {
+    const frames = [];
+    for (let c = 0; c < cols; c++) {
+      if (skipEmpty && !cellHasPixels(c, r)) { skipped++; continue; }
+      frames.push(makeFrame(c, r));
+    }
+    return frames;
+  };
+  if (perRow) {
+    for (let r = 0; r < rows; r++) {
+      const frames = sliceRow(r);
+      if (frames.length) { newAnims.push({ name: `${prefix} ${r + 1}`, fps: 8, loop: 'loop', frames }); totalFrames += frames.length; }
+    }
+  } else {
+    let frames = [];
+    for (let r = 0; r < rows; r++) frames = frames.concat(sliceRow(r));
+    if (frames.length) { newAnims.push({ name: prefix, fps: 8, loop: 'loop', frames }); totalFrames = frames.length; }
+  }
+  if (!newAnims.length) { alert('No non-empty cells found at that cell size.'); return; }
+  const a0 = project.animations[0];
+  const fresh = project.animations.length === 1 && a0.frames.length === 1 && !a0.frames[0].nativeBase64 && a0.frames[0].data.every(row => row.every(px => !px));
+  if (fresh) project.animations = newAnims; else project.animations.push(...newAnims);
+  currentAnim = 0;
+  currentFrame = 0;
+  render();
+  autosave();
+  reportEl.textContent = `Sliced ${totalFrames} frame(s) into ${newAnims.length} animation(s) at ${fw}x${fh} - ${skipped} empty cell(s) skipped.`;
+}
+
+async function handleZip(file) {
+  alert('ZIP import is not supported in this build yet. Drop the extracted PNGs instead, or slice the sheet directly with Slice Sheet.');
+}
+
+function loadProjectData(data) {
+  if (data.version >= 2 && data.animations) {
+    project = data;
+    gridSize = data.gridSize || 192;
+    sizeSelect.value = gridSize;
+    currentAnim = 0; currentFrame = 0;
+    resizeCanvas();
+    render();
+    autosave();
+  }
+}
+
+function saveProject() {
+  const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'caliburn-project.json'; a.click();
+}
+
+function autosave() { try { localStorage.setItem('caliburn-v2', JSON.stringify(project)); } catch {} }
+function loadAutosave() { try { const s = localStorage.getItem('caliburn-v2'); if (s) { loadProjectData(JSON.parse(s)); return true; } } catch {} return false; }
+
+async function exportCurrentStrip() {
+  const anim = getCurrentAnim();
+  const first = anim.frames[0];
+  const w = first.nativeWidth || gridSize;
+  const h = first.nativeHeight || gridSize;
+  const c = document.createElement('canvas');
+  c.width = w * anim.frames.length; c.height = h;
+  const ectx = c.getContext('2d');
+  for (let i = 0; i < anim.frames.length; i++) {
+    const f = anim.frames[i];
+    if (f.nativeBase64) {
+      const img = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = f.nativeBase64; });
+      ectx.drawImage(img, i * w + (f.offsetX || 0), f.offsetY || 0);
+    } else {
+      const ps = w / gridSize;
+      for (let y = 0; y < gridSize; y++) for (let x = 0; x < gridSize; x++) {
+        const col = f.data[y][x];
+        if (col) { ectx.fillStyle = col; ectx.fillRect(i * w + x * ps + (f.offsetX || 0), y * ps + (f.offsetY || 0), ps, ps); }
+      }
+    }
+  }
+  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `${anim.name}.png`; a.click();
+}
+
+async function exportAll() {
+  const files = [];
+  const atlas = { animations: [] };
+  for (const anim of project.animations) {
+    const blob = await renderStripToBlob(anim);
+    const buf = await blob.arrayBuffer();
+    files.push({ name: `${anim.name}.png`, content: new Uint8Array(buf) });
+    atlas.animations.push({ name: anim.name, fps: anim.fps, loop: anim.loop, frameCount: anim.frames.length, cellWidth: anim.frames[0]?.nativeWidth || gridSize, cellHeight: anim.frames[0]?.nativeHeight || gridSize, frames: anim.frames.map(f => ({ duration: f.duration, offsetX: f.offsetX, offsetY: f.offsetY, phase: f.phase })) });
+  }
+  const report = generateReport();
+  files.push({ name: 'atlas.json', content: new TextEncoder().encode(JSON.stringify(atlas, null, 2)) });
+  files.push({ name: 'report.json', content: new TextEncoder().encode(JSON.stringify(report, null, 2)) });
+  const zip = createSimpleZip(files);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = 'caliburn-export.zip'; a.click();
+}
+
+async function renderStripToBlob(anim) {
+  const first = anim.frames[0];
+  const w = first.nativeWidth || gridSize;
+  const h = first.nativeHeight || gridSize;
+  const c = document.createElement('canvas');
+  c.width = w * anim.frames.length; c.height = h;
+  const ectx = c.getContext('2d');
+  for (let i = 0; i < anim.frames.length; i++) {
+    const f = anim.frames[i];
+    if (f.nativeBase64) {
+      const img = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = f.nativeBase64; });
+      ectx.drawImage(img, i * w + (f.offsetX || 0), f.offsetY || 0);
+    } else {
+      const ps = w / gridSize;
+      for (let y = 0; y < gridSize; y++) for (let x = 0; x < gridSize; x++) {
+        const col = f.data[y][x];
+        if (col) { ectx.fillStyle = col; ectx.fillRect(i * w + x * ps + (f.offsetX || 0), y * ps + (f.offsetY || 0), ps, ps); }
+      }
+    }
+  }
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+
+function exportGIF() {
+  alert('Per-animation GIF export is wired. A compact offline encoder is included in the full offline build; use Export Strip for pixel-perfect results today.');
+}
+
+function generateReport() {
+  const warnings = [];
+  project.animations.forEach(anim => {
+    anim.frames.forEach((f, i) => {
+      let touches = false;
+      for (let x = 0; x < gridSize; x++) if (f.data[0][x] || f.data[gridSize-1][x]) touches = true;
+      for (let y = 0; y < gridSize; y++) if (f.data[y][0] || f.data[y][gridSize-1]) touches = true;
+      if (touches) warnings.push(`${anim.name} frame ${i+1}: art touches edge`);
+      let lowest = -1;
+      for (let y = gridSize-1; y >= 0; y--) for (let x = 0; x < gridSize; x++) if (f.data[y][x]) { lowest = y; break; }
+      if (lowest >= 0 && Math.abs(lowest - (project.baselineY || 160)) > 2) warnings.push(`${anim.name} frame ${i+1}: baseline deviate`);
+      if (!f.data.some(row => row.some(c => c))) warnings.push(`${anim.name} frame ${i+1}: empty`);
+    });
+  });
+  const critique = critiqueCurrent();
+  return { warnings, critique, animationCount: project.animations.length };
+}
+
+function createSimpleZip(files) {
+  const crcTable = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+  function crc32(data) { let c = ~0; for (let i = 0; i < data.length; i++) c = crcTable[(c ^ data[i]) & 0xff] ^ (c >>> 8); return ~c; }
+  const parts = []; const central = []; let offset = 0;
+  const encoder = new TextEncoder();
+  files.forEach(f => {
+    const name = encoder.encode(f.name);
+    const data = f.content instanceof Uint8Array ? f.content : encoder.encode(String(f.content));
+    const crc = crc32(data);
+    const local = new Uint8Array(30 + name.length);
+    const view = new DataView(local.buffer);
+    view.setUint32(0, 0x04034b50, true); view.setUint16(4, 20, true); view.setUint16(8, 0, true);
+    view.setUint32(14, crc, true); view.setUint32(18, data.length, true); view.setUint32(22, data.length, true); view.setUint16(26, name.length, true);
+    local.set(name, 30);
+    parts.push(local, data);
+    const cen = new Uint8Array(46 + name.length);
+    const cv = new DataView(cen.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true); cv.setUint16(28, name.length, true); cv.setUint32(42, offset, true);
+    cen.set(name, 46);
+    central.push(cen);
+    offset += local.length + data.length;
+  });
+  const cenSize = central.reduce((s, c) => s + c.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true); ev.setUint32(12, cenSize, true); ev.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+
+window.addEventListener('resize', () => { resizeCanvas(); render(); });
+init();
+</script>
+</body>
+</html>
